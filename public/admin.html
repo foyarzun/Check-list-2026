@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Panel Administrador - Check List Multi X</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="js/firebase-config.js"></script>
+</head>
+<body class="bg-[#F4F6F9] text-[#002855] min-h-screen">
+  <!-- LOGIN FIREBASE AUTH (reemplaza el login por PIN de Code.gs) -->
+  <div id="pantallaLogin" class="min-h-screen flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-lg border-t-4 border-[#FF4E4E] max-w-sm w-full p-6 text-center">
+      <div class="font-black text-2xl tracking-wide mb-1">
+        <span class="text-[#002855]">MULTI </span><span class="text-[#FF4E4E]">X</span>
+      </div>
+      <h1 class="text-base font-extrabold text-[#002855]">Panel Administrador</h1>
+      <p class="text-xs text-slate-500 mt-1 mb-5">Inicia sesión con tu cuenta de administrador.</p>
+
+      <input type="email" id="inputEmail" placeholder="correo@multi-xsalmon.com"
+        class="w-full text-sm bg-slate-50 border border-slate-300 focus:border-[#002855] outline-none rounded-xl py-3 px-3 mb-3">
+      <input type="password" id="inputClave" placeholder="Contraseña"
+        class="w-full text-sm bg-slate-50 border border-slate-300 focus:border-[#002855] outline-none rounded-xl py-3 px-3 mb-3"
+        onkeydown="if(event.key==='Enter') iniciarSesion()">
+
+      <button id="btnIngresar" onclick="iniciarSesion()" class="w-full bg-[#002855] hover:bg-[#003b7a] text-white font-bold py-3 rounded-xl text-sm transition">
+        Ingresar
+      </button>
+      <p id="errorLogin" class="text-xs text-[#FF4E4E] font-semibold mt-3 hidden"></p>
+    </div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="pantallaDashboard" class="hidden max-w-5xl mx-auto p-4 md:p-6">
+    <header class="bg-[#002855] text-white rounded-2xl p-4 md:p-5 border-b-4 border-[#FF4E4E] shadow-md flex flex-col md:flex-row justify-between items-center gap-3 mb-5">
+      <div>
+        <h1 class="text-lg font-extrabold">MULTI <span class="text-[#FF4E4E]">X</span> · Panel Administrador</h1>
+        <p class="text-xs text-slate-300">Avance semanal en tiempo real y descarga directa de PDFs MAQSUR</p>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <label class="text-xs font-semibold text-slate-200">Turno:</label>
+        <select id="filtroTurno" onchange="cargarDashboard()" class="rounded-lg px-2 py-1 text-sm font-bold text-[#002855]">
+          <option value="Todos">Todos</option>
+          <option value="Turno A">Turno A</option>
+          <option value="Turno B">Turno B</option>
+        </select>
+        <label class="text-xs font-semibold text-slate-200">Semana:</label>
+        <input type="number" id="filtroSemana" min="1" max="53" class="w-16 text-center rounded-lg px-2 py-1 text-sm font-bold text-[#002855]">
+        <label class="text-xs font-semibold text-slate-200">Año:</label>
+        <input type="number" id="filtroAnio" min="2025" max="2030" class="w-20 text-center rounded-lg px-2 py-1 text-sm font-bold text-[#002855]">
+        <button onclick="cargarDashboard()" class="bg-[#FF4E4E] hover:bg-[#e03e3e] text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">Actualizar</button>
+        <button onclick="cerrarSesionAdmin()" class="bg-slate-600 hover:bg-slate-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">Salir</button>
+      </div>
+    </header>
+
+    <div id="loaderAdmin" class="hidden text-center py-10 text-sm font-semibold text-slate-500">Cargando estado de la flota...</div>
+    <div id="gridEquipos" class="space-y-5"></div>
+
+    <div id="modalPdf" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+      <div class="bg-white rounded-2xl w-full max-w-4xl h-[88vh] flex flex-col overflow-hidden shadow-2xl">
+        <div class="bg-[#002855] text-white px-4 py-3 flex justify-between items-center border-b-2 border-[#FF4E4E]">
+          <span id="tituloModalPdf" class="text-sm font-bold">Vista Previa PDF</span>
+          <div class="flex gap-2">
+            <a id="btnDescargarModal" href="#" download class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Descargar PDF</a>
+            <button onclick="cerrarModal()" class="bg-slate-600 hover:bg-slate-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Cerrar</button>
+          </div>
+        </div>
+        <iframe id="visorPdf" class="w-full flex-1 bg-slate-100"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { functions, auth, httpsCallable, signInWithEmailAndPassword, signOut, onAuthStateChanged, escapeHtml } from "./js/firebase-init.js";
+
+    const fnObtenerResumenAdmin = httpsCallable(functions, "obtenerResumenAdmin");
+    const fnGenerarPdfEquipoAdmin = httpsCallable(functions, "generarPdfEquipoAdmin");
+
+    function mensajeError(e) { return e && e.message ? e.message : "Error desconocido."; }
+
+    window.iniciarSesion = async function () {
+      const email = document.getElementById("inputEmail").value.trim();
+      const clave = document.getElementById("inputClave").value;
+      const err = document.getElementById("errorLogin");
+      const btn = document.getElementById("btnIngresar");
+      if (!email || !clave) return;
+
+      btn.disabled = true; btn.textContent = "Verificando..."; err.classList.add("hidden");
+      try {
+        await signInWithEmailAndPassword(auth, email, clave);
+        // onAuthStateChanged se encarga de mostrar el dashboard.
+      } catch (e) {
+        btn.disabled = false; btn.textContent = "Ingresar";
+        err.textContent = "No se pudo iniciar sesión. Verifica tu correo y contraseña.";
+        err.classList.remove("hidden");
+      }
+    };
+
+    window.cerrarSesionAdmin = async function () {
+      await signOut(auth);
+    };
+
+    onAuthStateChanged(auth, async (user) => {
+      const btn = document.getElementById("btnIngresar");
+      if (btn) { btn.disabled = false; btn.textContent = "Ingresar"; }
+
+      if (!user) {
+        document.getElementById("pantallaLogin").classList.remove("hidden");
+        document.getElementById("pantallaDashboard").classList.add("hidden");
+        return;
+      }
+
+      // Verifica el custom claim admin:true (asignado con scripts/setAdmin.js).
+      const tokenResult = await user.getIdTokenResult(true);
+      if (tokenResult.claims.admin !== true) {
+        document.getElementById("errorLogin").textContent = "Tu cuenta no tiene permisos de administrador.";
+        document.getElementById("errorLogin").classList.remove("hidden");
+        await signOut(auth);
+        return;
+      }
+
+      document.getElementById("pantallaLogin").classList.add("hidden");
+      document.getElementById("pantallaDashboard").classList.remove("hidden");
+
+      const hoy = new Date();
+      const semana = Math.ceil((((hoy - new Date(hoy.getFullYear(), 0, 1)) / 86400000) + 1) / 7);
+      document.getElementById("filtroSemana").value = semana;
+      document.getElementById("filtroAnio").value = hoy.getFullYear();
+      window.cargarDashboard();
+    });
+
+    function renderizarTarjetaEquipo(eq) {
+      const DIAS = ["L", "M", "M", "J", "V", "S"];
+      const bloques = [1, 2, 3, 4, 5, 6].map((d, i) => {
+        const info = eq.dias[d];
+        let cls = "bg-slate-100 text-slate-400 border-slate-200";
+        if (info) {
+          if (info.estado === "malo") cls = "bg-[#EF4444] text-white border-[#DC2626]";
+          else if (info.estado === "regular") cls = "bg-[#F59E0B] text-slate-900 border-[#D97706]";
+          else cls = "bg-[#22C55E] text-white border-[#16A34A]";
+        }
+        return `<div class="h-8 rounded-md border flex items-center justify-center text-xs font-bold ${cls}">${DIAS[i]}</div>`;
+      }).join("");
+
+      // IMPORTANTE: todo valor que puede venir de un registro (horómetro,
+      // nombre de operador) se escapa antes de insertarse en innerHTML -
+      // esto cierra el XSS almacenado que encontramos en el panel admin
+      // original de Apps Script.
+      return `
+        <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex justify-between items-start">
+              <div>
+                <h2 class="text-sm font-extrabold text-[#002855]">${escapeHtml(eq.codigo)}</h2>
+                <p class="text-xs text-slate-500">${escapeHtml(eq.nombreHoja)}</p>
+              </div>
+              <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-[#002855]">${eq.completados} / 6</span>
+            </div>
+            <div class="grid grid-cols-6 gap-1.5 my-3">${bloques}</div>
+            <div class="text-[11px] text-slate-600 space-y-0.5">
+              <p><strong>Último horómetro:</strong> ${escapeHtml(eq.ultimoHorometro)}</p>
+              <p><strong>Último operador:</strong> ${escapeHtml(eq.ultimoOperador)}</p>
+            </div>
+          </div>
+          <button onclick="verPdf('${eq.codigo}', '${eq.turno}', this)" class="w-full bg-[#002855] hover:bg-[#003b7a] text-white text-xs font-bold py-2.5 rounded-lg transition">
+            Ver / Descargar PDF (${escapeHtml(eq.turno)})
+          </button>
+        </div>`;
+    }
+
+    window.cargarDashboard = async function () {
+      const semana = document.getElementById("filtroSemana").value;
+      const anio = document.getElementById("filtroAnio").value;
+      const turnoFiltro = document.getElementById("filtroTurno").value;
+      const grid = document.getElementById("gridEquipos");
+      const loader = document.getElementById("loaderAdmin");
+
+      grid.innerHTML = ""; loader.classList.remove("hidden");
+      try {
+        const { data } = await fnObtenerResumenAdmin({ semana, anio, turnoFiltro });
+        loader.classList.add("hidden");
+
+        const grupos = {};
+        data.equipos.forEach((eq) => { (grupos[eq.turno] ||= []).push(eq); });
+
+        grid.innerHTML = Object.entries(grupos).map(([turno, lista]) => `
+          <div>
+            <div class="text-sm font-black text-[#002855] border-l-4 ${turno === "Turno A" ? "border-blue-700" : "border-amber-600"} pl-2 mb-3">
+              ${escapeHtml(turno)} — ${lista.length} equipos
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">${lista.map(renderizarTarjetaEquipo).join("")}</div>
+          </div>
+        `).join("");
+      } catch (e) {
+        loader.classList.add("hidden");
+        alert("Error al cargar datos: " + mensajeError(e));
+      }
+    };
+
+    window.verPdf = async function (codigo, turno, btn) {
+      const semana = document.getElementById("filtroSemana").value;
+      const anio = document.getElementById("filtroAnio").value;
+      const txt = btn.textContent;
+      btn.disabled = true; btn.textContent = "Generando PDF...";
+      try {
+        const { data: res } = await fnGenerarPdfEquipoAdmin({ codigo, semana, anio, turno });
+        btn.disabled = false; btn.textContent = txt;
+
+        const dataUrl = "data:application/pdf;base64," + res.base64;
+        document.getElementById("tituloModalPdf").textContent = res.nombreArchivo;
+        document.getElementById("visorPdf").src = dataUrl;
+        const link = document.getElementById("btnDescargarModal");
+        link.href = dataUrl; link.download = res.nombreArchivo;
+        document.getElementById("modalPdf").classList.remove("hidden");
+      } catch (e) {
+        btn.disabled = false; btn.textContent = txt;
+        alert("Error generando PDF: " + mensajeError(e));
+      }
+    };
+
+    window.cerrarModal = function () {
+      document.getElementById("modalPdf").classList.add("hidden");
+      document.getElementById("visorPdf").src = "";
+    };
+  </script>
+</body>
+</html>

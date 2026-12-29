@@ -1,0 +1,23 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "registros",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "semana", "order": "ASCENDING" },
+        { "fieldPath": "anio", "order": "ASCENDING" },
+        { "fieldPath": "equipoCodigo", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "registros",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "semana", "order": "ASCENDING" },
+        { "fieldPath": "anio", "order": "ASCENDING" },
+        { "fieldPath": "turno", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

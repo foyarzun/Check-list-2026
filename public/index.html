@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Check List Equipos de Carga - Multi X</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="js/firebase-config.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+    .opt-btn.active-bueno { background-color: #22C55E; color: #FFFFFF; border-color: #16A34A; }
+    .opt-btn.active-regular { background-color: #F59E0B; color: #111827; border-color: #D97706; }
+    .opt-btn.active-malo { background-color: #EF4444; color: #FFFFFF; border-color: #DC2626; }
+    .opt-btn.active-na { background-color: #64748B; color: #FFFFFF; border-color: #475569; }
+  </style>
+</head>
+<body class="bg-[#F4F6F9] text-[#002855] min-h-screen pb-10">
+
+  <a href="admin.html" style="position:fixed; top:12px; right:12px; z-index:9990; background:#002855; color:#FFFFFF; border:2px solid #FF4E4E; border-radius:999px; padding:6px 14px; font-size:12px; font-weight:700; text-decoration:none; box-shadow:0 4px 10px rgba(0,0,0,0.22);">
+    🔒 Admin
+  </a>
+
+  <header class="bg-[#002855] text-white border-b-4 border-[#FF4E4E] shadow-md px-4 py-4">
+    <div class="max-w-2xl mx-auto">
+      <div class="text-xl font-black tracking-wide">MULTI <span class="text-[#FF4E4E]">X</span></div>
+      <h1 class="text-sm font-bold text-slate-100">Check List Diario de Equipos de Carga</h1>
+      <p class="text-[11px] text-slate-300">Frigorífico Multi X · Registro operativo MAQSUR</p>
+    </div>
+  </header>
+
+  <main class="max-w-2xl mx-auto p-4 space-y-4">
+    <section id="loginOperadorCard" class="bg-white rounded-2xl p-6 shadow-md border-t-4 border-[#002855] max-w-md mx-auto mt-6 text-center space-y-4">
+      <div>
+        <div class="text-lg font-black text-[#002855]">Ingreso de Operador</div>
+        <p class="text-xs text-slate-500 mt-1">Ingresa tu código único para comenzar tu Check List.</p>
+      </div>
+
+      <input type="password" id="inputCodigoOperador" maxlength="6" inputmode="numeric" placeholder="• • • • • •"
+        class="w-full text-center text-2xl font-black tracking-[0.5em] py-3 rounded-xl border border-slate-300 bg-slate-50 text-[#002855] outline-none focus:border-[#002855]"
+        onkeydown="if(event.key==='Enter') iniciarSesionOperador()">
+
+      <button type="button" id="btnIngresarOperador" onclick="iniciarSesionOperador()"
+        class="w-full bg-[#002855] hover:bg-[#003b7a] text-white font-extrabold py-3 rounded-xl text-sm shadow transition">
+        Ingresar
+      </button>
+      <p id="errorLoginOperador" class="hidden text-xs font-bold text-red-600"></p>
+    </section>
+
+    <div id="cargandoCatalogo" class="hidden bg-white rounded-xl p-6 text-center shadow-sm border border-slate-200 text-sm font-semibold text-slate-500">
+      Cargando catálogo de equipos e ítems...
+    </div>
+
+    <form id="formCheckList" class="hidden space-y-4" onsubmit="enviarFormulario(event)">
+      <div class="bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5 flex items-center justify-between gap-2">
+        <div class="text-xs text-[#002855]">
+          <span class="font-semibold text-slate-500">Operador identificado:</span>
+          <strong id="nombreOperadorBanner" class="ml-1 font-black"></strong>
+        </div>
+        <button type="button" onclick="cerrarSesionOperador()" class="text-[11px] font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 px-2.5 py-1 rounded-lg transition">
+          Cambiar usuario
+        </button>
+      </div>
+
+      <section class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 space-y-3">
+        <h2 class="text-xs font-extrabold uppercase tracking-wider text-[#002855] border-b border-slate-100 pb-2">Datos de la Inspección</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-bold text-slate-600">Fecha * <span id="badgeFechaDesbloq" class="hidden ml-1 text-[10px] font-bold bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">Desbloqueada</span></label>
+              <button type="button" id="btnDesbloquearFecha" onclick="abrirModalPinFecha()" class="text-[10px] font-bold text-amber-700 hover:underline">🔑 Desbloquear (+4 días)</button>
+            </div>
+            <input type="date" id="fecha" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#002855] outline-none">
+            <p class="text-[10px] text-slate-400 mt-1" id="textoLimiteFecha">Máximo 4 días hacia atrás sin PIN.</p>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Equipo *</label>
+            <select id="equipo" required onchange="renderizarItems()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:border-[#002855] outline-none">
+              <option value="">Selecciona un equipo...</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Turno *</label>
+            <select id="turno" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:border-[#002855] outline-none">
+              <option value="">Selecciona turno...</option>
+              <option value="Turno A">Turno A</option>
+              <option value="Turno B">Turno B</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Horómetro *</label>
+            <input type="number" step="0.1" min="0" id="horometro" required placeholder="Ej: 1425.5" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#002855] outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Operador</label>
+            <input type="text" id="trabajador" readonly class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-slate-100 text-[#002855] font-bold outline-none cursor-not-allowed">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Supervisor</label>
+            <input type="text" id="supervisor" placeholder="Opcional" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#002855] outline-none">
+          </div>
+        </div>
+      </section>
+
+      <div id="alertaCritica" class="hidden bg-red-50 border-2 border-red-500 rounded-xl p-3 text-red-800 text-xs font-bold">
+        🚨 Atención: Has marcado un ítem crítico con falla. Al enviar, el equipo quedará reportado como <u>FUERA DE SERVICIO</u>.
+      </div>
+
+      <section id="seccionItems" class="hidden space-y-2.5">
+        <div class="flex justify-between items-center px-1">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-[#002855]">Ítems de Inspección</h2>
+          <button type="button" onclick="marcarTodosBueno()" class="text-[11px] font-bold bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-lg hover:bg-emerald-200 transition">Marcar todo Bueno</button>
+        </div>
+        <div id="contenedorItems" class="space-y-2"></div>
+      </section>
+
+      <section class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Observaciones</label>
+          <textarea id="observaciones" rows="2" placeholder="Sin novedades o detalla cualquier hallazgo..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#002855] outline-none"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Gestión Supervisor (opcional)</label>
+          <input type="text" id="gestionSupervisor" placeholder="Acción tomada en turno" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#002855] outline-none">
+        </div>
+      </section>
+
+      <button type="submit" id="btnEnviar" class="w-full bg-[#002855] hover:bg-[#003b7a] text-white font-extrabold py-3.5 rounded-xl shadow-md text-sm transition">
+        Guardar y Enviar Check List
+      </button>
+      <div id="mensajeResultado" class="hidden rounded-xl p-3 text-sm font-bold text-center"></div>
+    </form>
+  </main>
+
+  <!-- MODAL PIN FECHA ATRASADA -->
+  <div id="modalPinFecha" style="display:none; position:fixed; inset:0; z-index:9998; background:rgba(15,23,42,0.72); padding:16px;">
+    <div style="max-width:360px; margin:10vh auto; background:#FFFFFF; border-radius:16px; border-top:4px solid #F59E0B; padding:22px; text-align:center;">
+      <div style="font-weight:900; font-size:18px; color:#002855;">📅 Autorizar Fecha Atrasada</div>
+      <p style="margin:4px 0 14px 0; font-size:12px; color:#64748b;">Para ingresar un registro con <strong>más de 4 días de retraso</strong>, solicita un PIN de turno al correo autorizado.</p>
+      <button type="button" id="btnSolicitarPinFecha" onclick="solicitarPinFecha()" style="width:100%; background:#F59E0B; color:#111827; border:none; border-radius:10px; padding:10px; font-size:12px; font-weight:bold; cursor:pointer; margin-bottom:10px;">📧 Solicitar PIN al correo</button>
+      <p id="infoPinFecha" style="display:none; color:#059669; font-size:11px; font-weight:bold;"></p>
+      <input type="password" id="inputPinFecha" maxlength="6" inputmode="numeric" placeholder="• • • • • •"
+        style="width:100%; box-sizing:border-box; text-align:center; font-size:22px; font-weight:bold; letter-spacing:8px; padding:10px; border-radius:10px; border:1px solid #cbd5e1; background:#f8fafc; color:#002855; margin:10px 0;"
+        onkeydown="if(event.key==='Enter') validarPinFecha()">
+      <button type="button" id="btnValidarPinFecha" onclick="validarPinFecha()" style="width:100%; background:#002855; color:#FFFFFF; border:none; border-radius:10px; padding:11px; font-size:13px; font-weight:bold; cursor:pointer; margin-bottom:8px;">Desbloquear calendario</button>
+      <button type="button" onclick="cerrarModalPinFecha()" style="width:100%; background:#f1f5f9; color:#334155; border:none; border-radius:10px; padding:9px; font-size:12px; font-weight:bold; cursor:pointer;">Cancelar</button>
+      <p id="errorPinFecha" style="display:none; color:#DC2626; font-size:12px; font-weight:bold; margin-top:12px;"></p>
+    </div>
+  </div>
+
+  <script type="module">
+    import { functions, db, httpsCallable, collection, getDocs } from "./js/firebase-init.js";
+
+    let CATALOGO = { equipos: [], itemsPorTipo: {} };
+    let CATALOGO_CARGADO = false;
+    let RESPUESTAS = {};
+    let ITEMS_ACTUALES = [];
+    let PIN_FECHA_AUTORIZADO = "";
+    let OPERADOR_ACTUAL = null;
+
+    const fnValidarCodigoOperador = httpsCallable(functions, "validarCodigoOperador");
+    const fnGuardarRegistro = httpsCallable(functions, "guardarRegistro");
+    const fnSolicitarPinFechaAtrasada = httpsCallable(functions, "solicitarPinFechaAtrasada");
+    const fnValidarPinFechaAtrasada = httpsCallable(functions, "validarPinFechaAtrasada");
+
+    function mensajeError(e) {
+      // Los errores de Callable Functions traen un `message` legible.
+      return e && e.message ? e.message : "Error desconocido.";
+    }
+
+    async function cargarCatalogo() {
+      const [eqSnap, itemsSnap] = await Promise.all([
+        getDocs(collection(db, "equipos")),
+        getDocs(collection(db, "itemsCheckList"))
+      ]);
+      const equipos = [];
+      eqSnap.forEach((d) => equipos.push({ codigo: d.id, ...d.data() }));
+      const itemsPorTipo = {};
+      itemsSnap.forEach((d) => (itemsPorTipo[d.id] = d.data().items || []));
+      return { equipos, itemsPorTipo };
+    }
+
+    function formatearFechaISO(d) {
+      const yyyy = d.getFullYear(), mm = String(d.getMonth() + 1).padStart(2, "0"), dd = String(d.getDate()).padStart(2, "0");
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function aplicarBloqueoFecha() {
+      const hoy = new Date();
+      const minDate = new Date(hoy); minDate.setDate(hoy.getDate() - 4);
+      const inputFecha = document.getElementById("fecha");
+      inputFecha.value = formatearFechaISO(hoy);
+      inputFecha.max = formatearFechaISO(hoy);
+      inputFecha.min = formatearFechaISO(minDate);
+      PIN_FECHA_AUTORIZADO = "";
+      document.getElementById("badgeFechaDesbloq").classList.add("hidden");
+      document.getElementById("btnDesbloquearFecha").classList.remove("hidden");
+      document.getElementById("textoLimiteFecha").textContent = "Máximo 4 días hacia atrás sin PIN.";
+    }
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      aplicarBloqueoFecha();
+      document.getElementById("inputCodigoOperador").focus();
+      try {
+        CATALOGO = await cargarCatalogo();
+        CATALOGO_CARGADO = true;
+        if (OPERADOR_ACTUAL) poblarEquiposPermitidos();
+      } catch (e) {
+        console.error("Error catálogo:", e);
+      }
+    });
+
+    window.iniciarSesionOperador = async function () {
+      const cod = document.getElementById("inputCodigoOperador").value.trim();
+      const btn = document.getElementById("btnIngresarOperador");
+      const err = document.getElementById("errorLoginOperador");
+      if (!cod) { err.textContent = "Ingresa tu código."; err.classList.remove("hidden"); return; }
+
+      btn.disabled = true; btn.textContent = "Verificando..."; err.classList.add("hidden");
+      try {
+        const { data: res } = await fnValidarCodigoOperador({ codigo: cod });
+        btn.disabled = false; btn.textContent = "Ingresar";
+        if (!res.ok) { err.textContent = res.mensaje; err.classList.remove("hidden"); return; }
+
+        OPERADOR_ACTUAL = res;
+        document.getElementById("loginOperadorCard").classList.add("hidden");
+        document.getElementById("nombreOperadorBanner").textContent = res.nombre;
+        document.getElementById("trabajador").value = res.nombre;
+        document.getElementById("mensajeResultado").classList.add("hidden");
+
+        if (!CATALOGO_CARGADO) {
+          document.getElementById("cargandoCatalogo").classList.remove("hidden");
+          CATALOGO = await cargarCatalogo();
+          CATALOGO_CARGADO = true;
+          document.getElementById("cargandoCatalogo").classList.add("hidden");
+        }
+        poblarEquiposPermitidos();
+        document.getElementById("formCheckList").classList.remove("hidden");
+      } catch (e) {
+        btn.disabled = false; btn.textContent = "Ingresar";
+        err.textContent = "Error al validar código: " + mensajeError(e);
+        err.classList.remove("hidden");
+      }
+    };
+
+    function poblarEquiposPermitidos() {
+      const sel = document.getElementById("equipo");
+      sel.innerHTML = '<option value="">Selecciona un equipo...</option>';
+      if (!OPERADOR_ACTUAL) return;
+      CATALOGO.equipos
+        .filter((eq) => OPERADOR_ACTUAL.equipos.includes(eq.codigo))
+        .forEach((eq) => {
+          const opt = document.createElement("option");
+          opt.value = eq.codigo;
+          opt.textContent = `${eq.codigo} — ${eq.nombreHoja} (${eq.tipo})`;
+          sel.appendChild(opt);
+        });
+      renderizarItems();
+    }
+
+    window.cerrarSesionOperador = function () {
+      OPERADOR_ACTUAL = null; RESPUESTAS = {}; ITEMS_ACTUALES = [];
+      document.getElementById("formCheckList").classList.add("hidden");
+      document.getElementById("inputCodigoOperador").value = "";
+      document.getElementById("errorLoginOperador").classList.add("hidden");
+      document.getElementById("trabajador").value = "";
+      document.getElementById("horometro").value = "";
+      document.getElementById("observaciones").value = "";
+      document.getElementById("gestionSupervisor").value = "";
+      document.getElementById("mensajeResultado").classList.add("hidden");
+      aplicarBloqueoFecha();
+      document.getElementById("loginOperadorCard").classList.remove("hidden");
+      setTimeout(() => document.getElementById("inputCodigoOperador").focus(), 100);
+    };
+
+    window.abrirModalPinFecha = function () {
+      document.getElementById("modalPinFecha").style.display = "block";
+      document.getElementById("infoPinFecha").style.display = "none";
+      document.getElementById("errorPinFecha").style.display = "none";
+      document.getElementById("inputPinFecha").value = "";
+    };
+    window.cerrarModalPinFecha = function () { document.getElementById("modalPinFecha").style.display = "none"; };
+
+    window.solicitarPinFecha = async function () {
+      const btn = document.getElementById("btnSolicitarPinFecha");
+      const info = document.getElementById("infoPinFecha");
+      const err = document.getElementById("errorPinFecha");
+      btn.disabled = true; btn.textContent = "Enviando PIN..."; info.style.display = "none"; err.style.display = "none";
+      try {
+        const { data: res } = await fnSolicitarPinFechaAtrasada({
+          equipo: document.getElementById("equipo").value,
+          trabajador: OPERADOR_ACTUAL ? OPERADOR_ACTUAL.nombre : "",
+          turno: document.getElementById("turno").value
+        });
+        btn.disabled = false; btn.textContent = "📧 Reenviar PIN al correo";
+        info.textContent = res.mensaje; info.style.display = "block";
+      } catch (e) {
+        btn.disabled = false; btn.textContent = "📧 Solicitar PIN al correo";
+        err.textContent = "Error: " + mensajeError(e); err.style.display = "block";
+      }
+    };
+
+    window.validarPinFecha = async function () {
+      const pin = document.getElementById("inputPinFecha").value.trim();
+      const btn = document.getElementById("btnValidarPinFecha");
+      const err = document.getElementById("errorPinFecha");
+      if (!pin) return;
+      btn.disabled = true; btn.textContent = "Verificando..."; err.style.display = "none";
+      try {
+        const { data: res } = await fnValidarPinFechaAtrasada({ pin });
+        btn.disabled = false; btn.textContent = "Desbloquear calendario";
+        if (!res.ok) { err.textContent = res.mensaje; err.style.display = "block"; return; }
+        PIN_FECHA_AUTORIZADO = pin;
+        document.getElementById("fecha").removeAttribute("min");
+        document.getElementById("badgeFechaDesbloq").classList.remove("hidden");
+        document.getElementById("btnDesbloquearFecha").classList.add("hidden");
+        document.getElementById("textoLimiteFecha").textContent = "Calendario desbloqueado por PIN para este ingreso.";
+        window.cerrarModalPinFecha();
+      } catch (e) {
+        btn.disabled = false; btn.textContent = "Desbloquear calendario";
+        err.textContent = "Error: " + mensajeError(e); err.style.display = "block";
+      }
+    };
+
+    window.renderizarItems = function () {
+      const cod = document.getElementById("equipo").value;
+      const seccion = document.getElementById("seccionItems");
+      const cont = document.getElementById("contenedorItems");
+      RESPUESTAS = {}; cont.innerHTML = "";
+      document.getElementById("alertaCritica").classList.add("hidden");
+      if (!cod) { seccion.classList.add("hidden"); return; }
+
+      const eq = CATALOGO.equipos.find((e) => e.codigo === cod);
+      ITEMS_ACTUALES = (eq && CATALOGO.itemsPorTipo[eq.tipo]) || [];
+
+      ITEMS_ACTUALES.forEach((item) => {
+        const div = document.createElement("div");
+        div.className = "bg-white rounded-xl p-3 shadow-sm border border-slate-200";
+        const criticidadTxt = item.criticidad ? ` (${item.criticidad})` : "";
+        div.innerHTML = `
+          <div class="text-xs font-bold text-[#002855] mb-2">
+            <span class="inline-block bg-[#002855] text-white px-1.5 py-0.5 rounded text-[10px] mr-1">${item.numero}</span>
+            ${escapeHtmlLocal(item.elemento)}
+            <span class="text-[10px] text-slate-400 font-normal">${escapeHtmlLocal(criticidadTxt)}</span>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5">
+            ${["Bueno", "Regular", "Malo", "No Aplica"].map((v) =>
+              `<button type="button" onclick="seleccionarOpcion(${item.numero}, '${v}', this)" data-item="${item.numero}" data-val="${v}" class="opt-btn text-[11px] font-bold py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700">${v}</button>`
+            ).join("")}
+          </div>`;
+        cont.appendChild(div);
+      });
+      seccion.classList.remove("hidden");
+    };
+
+    function escapeHtmlLocal(v) {
+      const d = document.createElement("div");
+      d.textContent = String(v ?? "");
+      return d.innerHTML;
+    }
+
+    window.seleccionarOpcion = function (numItem, valor, btn) {
+      RESPUESTAS[String(numItem)] = valor;
+      document.querySelectorAll(`.opt-btn[data-item="${numItem}"]`).forEach((b) => b.classList.remove("active-bueno", "active-regular", "active-malo", "active-na"));
+      btn.classList.add({ Bueno: "active-bueno", Regular: "active-regular", Malo: "active-malo", "No Aplica": "active-na" }[valor]);
+      evaluarCriticidad();
+    };
+
+    window.marcarTodosBueno = function () {
+      ITEMS_ACTUALES.forEach((item) => {
+        const btn = document.querySelector(`.opt-btn[data-item="${item.numero}"][data-val="Bueno"]`);
+        if (btn) window.seleccionarOpcion(item.numero, "Bueno", btn);
+      });
+    };
+
+    function evaluarCriticidad() {
+      const fallas = [];
+      ITEMS_ACTUALES.forEach((item) => {
+        const val = RESPUESTAS[String(item.numero)];
+        const crit = String(item.criticidad || "").toLowerCase();
+        if (val === "Malo" && crit.includes("cr")) {
+          fallas.push(`Ítem ${item.numero} (${item.elemento}): ${val}`);
+        }
+      });
+      document.getElementById("alertaCritica").classList.toggle("hidden", fallas.length === 0);
+      return fallas;
+    }
+
+    window.enviarFormulario = async function (e) {
+      e.preventDefault();
+      if (!OPERADOR_ACTUAL) { window.cerrarSesionOperador(); return; }
+      const equipo = document.getElementById("equipo").value;
+      if (!equipo) return;
+
+      const faltantes = ITEMS_ACTUALES.filter((i) => !RESPUESTAS[String(i.numero)]);
+      if (faltantes.length > 0) { alert(`Faltan ${faltantes.length} ítem(s) por responder.`); return; }
+
+      const fallasCriticas = evaluarCriticidad();
+      const payload = {
+        codigoOperador: OPERADOR_ACTUAL.codigo,
+        fecha: document.getElementById("fecha").value,
+        pinFechaAtrasada: PIN_FECHA_AUTORIZADO,
+        turno: document.getElementById("turno").value,
+        equipo,
+        horometro: document.getElementById("horometro").value,
+        supervisor: document.getElementById("supervisor").value.trim(),
+        observaciones: document.getElementById("observaciones").value.trim(),
+        gestionSupervisor: document.getElementById("gestionSupervisor").value.trim(),
+        respuestas: RESPUESTAS,
+        fueraDeServicio: fallasCriticas.length > 0,
+        fallasCriticas
+      };
+
+      const btn = document.getElementById("btnEnviar");
+      const msg = document.getElementById("mensajeResultado");
+      btn.disabled = true; btn.textContent = "Guardando registro..."; msg.classList.add("hidden");
+
+      try {
+        const { data: res } = await fnGuardarRegistro(payload);
+        btn.disabled = false; btn.textContent = "Guardar y Enviar Check List";
+        msg.textContent = res.mensaje;
+        msg.className = "rounded-xl p-3 text-sm font-bold text-center " + (payload.fueraDeServicio ? "bg-red-100 text-red-800 border border-red-300" : "bg-emerald-100 text-emerald-800 border border-emerald-300");
+        msg.classList.remove("hidden");
+        document.getElementById("horometro").value = "";
+        document.getElementById("observaciones").value = "";
+        document.getElementById("gestionSupervisor").value = "";
+        aplicarBloqueoFecha();
+        window.renderizarItems();
+      } catch (err) {
+        btn.disabled = false; btn.textContent = "Guardar y Enviar Check List";
+        msg.textContent = "Error al guardar: " + mensajeError(err);
+        msg.className = "rounded-xl p-3 text-sm font-bold text-center bg-red-100 text-red-800 border border-red-300";
+        msg.classList.remove("hidden");
+      }
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+rules_version = '2';
+
+// ============================================================================
+// Reglas de seguridad Firestore - Check List Multi X
+//
+// Principio: el cliente (operador o admin) NUNCA escribe datos de negocio
+// directo en Firestore. Todas las escrituras pasan por Cloud Functions
+// (que usan el Admin SDK y por lo tanto no están sujetas a estas reglas),
+// de modo que la validación de servidor (código de operador autorizado,
+// fechas, rate-limiting, etc.) no se pueda saltar desde el navegador.
+// ============================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    // Catálogo de equipos e ítems: el formulario del operador los necesita
+    // SIN estar logueado (los operadores no tienen cuenta de Firebase Auth),
+    // así que la lectura es pública. La escritura solo vía Cloud Functions
+    // (seed script) o un admin autenticado.
+    match /equipos/{codigo} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /itemsCheckList/{tipo} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Operadores: contiene el mapeo código de 6 dígitos -> nombre real.
+    // Nunca debe ser legible desde el cliente (ni por operadores ni por
+    // admin vía SDK web) - solo Cloud Functions con Admin SDK lo consulta
+    // para validar un código y resolver el nombre real del operador.
+    match /operadores/{codigo} {
+      allow read, write: if false;
+    }
+
+    // Registros diarios: el dashboard de admin los lee en tiempo real.
+    // La escritura SIEMPRE pasa por la función guardarRegistro.
+    match /registros/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Estado de PIN de "fecha atrasada" y contadores de rate-limit:
+    // de uso interno exclusivo de Cloud Functions.
+    match /config/{doc} {
+      allow read, write: if false;
+    }
+    match /rateLimits/{doc} {
+      allow read, write: if false;
+    }
+  }
+}
